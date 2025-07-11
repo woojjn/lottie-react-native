@@ -26,8 +26,12 @@ class EtcherController:
             return
         frame = self.current_frame
         data = self.history[frame]
+        self.view.update_recipe(data["recipe"])
         self.view.update_wafer(data["wafer"])
         self.view.update_pm_status(data["pm"])
+        self.view.update_al_status(data["al"])
+        self.view.update_atm_status(data["atm"])
+        self.view.update_vtm_status(data["vtm"])
         self.time_label.setText((self.history[0]["date_time"] + timedelta(seconds=frame)).strftime("%H:%M:%S"))
         self.slider.blockSignals(True)
         self.slider.setValue(frame)

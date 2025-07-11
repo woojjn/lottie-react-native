@@ -1,24 +1,31 @@
 import sys
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QPushButton, QListWidget, QHBoxLayout, QFileDialog, QMessageBox, QSlider, QLabel, QLineEdit
+from PyQt5.QtWidgets import QApplication, QMainWindow, QWidget, QVBoxLayout, QPushButton, QListWidget, QHBoxLayout, QFileDialog, QMessageBox, QSlider, QLabel, QLineEdit, QDialog, QSizePolicy
 from glob import glob
 
 from EtcherView import EtcherView
 from EtcherController import EtcherController
 from EtcherSystem import EtcherSystem  # 기존 코드에서 사용한 분석 클래스
+from GraphView import MatplotlibWidget
 
 
 class EtcherMainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("반도체 에칭 장비 애니메이션")
-        self.resize(1920, 1080)
+        self.resize(1920, 1200)
 
         # View
         self.view = EtcherView()
+        self.view.setSceneRect(0, 0, 600, 800)
+        
+
+        # Graph
+        self.graph = MatplotlibWidget()
 
         # Folder List & Buttons
         self.folder_list = QListWidget()
+        self.folder_list.setFixedHeight(105)
         self.add_button = QPushButton("폴더 추가")
         self.remove_button = QPushButton("선택 삭제")
         self.clear_button = QPushButton("전체 삭제")
@@ -57,7 +64,10 @@ class EtcherMainWindow(QMainWindow):
 
         # Layouts
         layout = QVBoxLayout()
-        layout.addWidget(self.view)
+        main_layout = QHBoxLayout()
+        main_layout.addWidget(self.view)
+        main_layout.addWidget(self.graph)
+        layout.addLayout(main_layout)
         layout.addWidget(self.folder_list)
         layout.addLayout(button_layout)
         layout.addWidget(self.load_button)
@@ -106,23 +116,42 @@ class EtcherMainWindow(QMainWindow):
 
     def load_lotdata(self):
         lotdata_paths = []
+        
+        total_items = self.folder_list.count()
+        
+        loading_dialog = QDialog(self)
+        loading_dialog.setWindowTitle("Loading")
+        loading_dialog.setWindowFlags(Qt.Window | Qt.WindowTitleHint | Qt.CustomizeWindowHint)
+        loading_dialog.setModal(True)
+        
+        layout = QVBoxLayout()
+        label = QLabel("로딩 중입니다...")
+        label.setWindowIconText("Loading")
+        layout.addWidget(label)
+        loading_dialog.setLayout(layout)
+        loading_dialog.show()
+        QApplication.processEvents()  # 다이얼로그 바로 띄우기
 
-        for i in range(self.folder_list.count()):
+        for i in range(total_items):
             folder = self.folder_list.item(i).text()
             for lotdata_path in glob(f"{folder}/**/lotdata.log", recursive=True):
                 lotdata_paths.append(lotdata_path)
                 self.vm_etcher.load(lotdata_path)
-                
+
         if not lotdata_paths:
+            loading_dialog.close()
             QMessageBox.information(self, "Error", f"lotdata.log가 있는 경로를 먼저 선택해주십시오.")
             return False
-
+        
         self.vm_etcher.apply_log()
         history = self.vm_etcher.get_history()
-        self.controller.load_history(history)
-        
+        self.controller.load_history(self.vm_etcher.lot_log)
         self.play_button.setEnabled(True)
-
+        
+        self.graph.plot_gantt(history)
+        
+        
+        loading_dialog.close()
         QMessageBox.information(self, "Load", f"Log load 완료!\n {'\n'.join(lotdata_paths)}")
         return True
 

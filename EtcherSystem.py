@@ -80,7 +80,62 @@ class Module:
     
     def get_occupied_slot_list(self):
         return [slot_name for slot_name, slot in self.slots.items() if slot is not None]
+
+class AL(Module):
+    def __init__(self, AL_id):
+        super().__init__(AL_id)
+        self.history = []
+        
+    def process_start(self, date_time:datetime):
+        self.history.append({"start_time":date_time})
+        
+        wafer = None
+        occupied_slot_list = self.get_occupied_slot_list()
+        if occupied_slot_list:
+            wafer = self.slots[occupied_slot_list[-1]]
+        if wafer != None:
+            wafer.set_state(date_time, self.ID)
+            
+        return True
+        
+    def process_end(self, date_time:datetime):
+        if not self.history or "start_time" not in self.history[-1]:
+            print(f"AL({self.ID}) has not started aligning yet.")
+            return False
+        self.history[-1]["end_time"] = date_time
+        
+        wafer = None
+        occupied_slot_list = self.get_occupied_slot_list()
+        if occupied_slot_list:
+            wafer = self.slots[occupied_slot_list[-1]]
+        if wafer != None:
+            wafer.set_state(date_time, self.ID)
+        
+        return True
     
+    def remove_wafer(self, date_time:datetime, slot_name=None):
+        wafer = super().remove_wafer(date_time, slot_name)
+        if not self.history or "start_time" not in self.history[-1]:
+            print(f"AL({self.ID}) has not started aligning yet.")
+            return False
+        self.history[-1]["pickup_time"] = date_time
+        
+        return wafer
+    
+    def get_state_at_time(self, date_time:datetime):
+        for record in reversed(self.history):
+            if record["start_time"] <= date_time:
+                pickup_time = record.get("pickup_time", False)
+                if date_time <= record["end_time"]:
+                    return "Aligning", (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                
+                elif pickup_time and date_time < pickup_time:
+                    return "Aligned", (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                
+                else:
+                    return "Idle", 0, 0
+                
+        return "Idle", 0, 0
     
 class PM(Module):
     def __init__(self, PM_id):
@@ -131,16 +186,19 @@ class PM(Module):
         for record in reversed(self.history):
             if record["start_time"] <= date_time:
                 pickup_time = record.get("pickup_time", False)
-                if date_time <= record["end_time"]:
+                if date_time < record["end_time"]:
                     return record["process"], (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                
-                elif pickup_time and date_time <= pickup_time:
-                    return PMProcess.End, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                
+                elif pickup_time and date_time < pickup_time:
+                    return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
                 else:
-                    return PMProcess.Idle, 0, 0            
+                    if record["process"] == PMProcess.Pre:
+                        return PMProcess.PreEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                    elif record["process"] == PMProcess.Main:
+                        return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                    elif record["process"] == PMProcess.Post:
+                        return PMProcess.PostEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
             
-        return PMProcess.Idle, 0, 0
+        return PMProcess.Standby, 0, 0
 
     
 
@@ -171,7 +229,14 @@ class Arm(Module):
         if slot_name in occupied_slot_list:
             wafer = source_module.remove_wafer(date_time, slot_name)
             success = self.add_wafer(date_time, wafer)
-            self.history[-1]["end_time"] = date_time
+            
+            last_index = -1
+            for index in range(len(self.history)-1, -1, -1):
+                if self.history[index]["action"] == RobotAction.Pick:
+                    last_index = index
+                    break
+                
+            self.history[last_index]["end_time"] = date_time
             
             if isinstance(wafer, Wafer)  and success:
                 wafer.set_state(date_time, self.ID)
@@ -205,7 +270,14 @@ class Arm(Module):
         if slot_name in free_slot_list and free_slot_list:
             wafer = self.remove_wafer(date_time)
             success = target_module.add_wafer(date_time, wafer, slot_name)
-            self.history[-1]["end_time"] = date_time
+            
+            last_index = -1
+            for index in range(len(self.history)-1, -1, -1):
+                if self.history[index]["action"] == RobotAction.Place:
+                    last_index = index
+                    break
+            
+            self.history[last_index]["end_time"] = date_time
             
             if isinstance(wafer, Wafer) and success:
                 wafer.set_state(date_time, target_module.ID)
@@ -219,10 +291,10 @@ class Arm(Module):
     def get_state_at_time(self, date_time:datetime):
         for record in reversed(self.history):
             if record["start_time"] <= date_time:
-                if date_time <= record["end_time"]:
-                    return record["action"], record["position"], date_time - record["start_time"], record["end_time"] - record["start_time"]
+                if date_time < record["end_time"]:
+                    return record["action"], record["position"], (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
                 else:
-                    return RobotAction.Wait, self.ID, date_time - record["start_time"], record["end_time"] - record["start_time"]
+                    return RobotAction.Wait, self.ID, (date_time - record["end_time"]).seconds, 0
             
         return RobotAction.Wait, self.ID, 0, 0
               
@@ -231,6 +303,7 @@ class Arm(Module):
 class TM:
     def __init__(self, id, arm_list):
         self.ID = id
+        self.arm_list = arm_list
         self.arm = { arm_id : Arm(f"{self.ID}-{arm_id}") for arm_id in arm_list }
     
     def pick_start(self, arm_id, date_time:datetime, source_module:Module, slot_name):
@@ -250,17 +323,31 @@ class LP(Module):
     def __init__(self, LP_id):
         super().__init__(LP_id, [i+1 for i in range(25)])
         self.slots = {wafer_id+1:Wafer(self.ID, wafer_id+1, WaferStatus.Empty) for wafer_id in range(25)}
+        self.history = []
         
-    def flush(self, date_time:datetime):
+    def start(self, date_time:datetime, recipe_name):
+        self.history.append({"recipe":recipe_name, "start_time":date_time})
+        
+    def end(self, date_time:datetime):
+        self.history[-1]["end_time"] = date_time
         for slot_name in self.slots:
             self.slots[slot_name].set_state(date_time, self.ID, WaferStatus.Empty)
         
-    def load(self, date_time:datetime):
-        for slot_name in self.slots:
+    def load(self, date_time:datetime, slot_list=[]):
+        for slot_name in slot_list:
             self.slots[slot_name].set_state(date_time, self.ID, WaferStatus.Unprocessed)
+            
+    def get_state_at_time(self, date_time:datetime):
+        for record in reversed(self.history):
+            if record["start_time"] <= date_time:
+                if date_time < record["end_time"]:
+                    return record["recipe"]
+                else:
+                    return ""
+        return ""
         
-    def get_history(self):
-        return {wafer_id:wafer.history for wafer_id, wafer in self.slots.items() if isinstance(wafer, Wafer)}
+    # def get_history(self):
+    #     return {wafer_id:wafer.history for wafer_id, wafer in self.slots.items() if isinstance(wafer, Wafer)}
 
     
 
@@ -272,7 +359,7 @@ class EtcherSystem:
         self.LP = {f"LP{LP_id+1}":LP(f"LP{LP_id+1}") for LP_id in range(n_LP)}
         self.BM = {f"BM{BM_id+1}":Module(f"BM{BM_id+1}") for BM_id in range(n_BM)}
         self.ST = {f"ST{ST_id+1}":Module(f"ST{ST_id+1}", [i + 1 for i in range(25)]) for ST_id in range(n_ST)}
-        self.AL = {"AL":Module("AL")}
+        self.AL = {"AL":AL("AL")}
         self.VTM = TM("VTM", ["A", "B"])
         self.ATM = TM("ATM", ["A", "B"])
         
@@ -289,7 +376,9 @@ class EtcherSystem:
         for i, (date_time, job_list) in enumerate(self.lot_log.items()):
             for job in job_list:
                 task = job.get("task", None)
-                process = job.get("process", PMProcess.Idle)
+                recipe = job.get("recipe", "")
+                slot_list = job.get("slot_list", [])
+                process = job.get("process", PMProcess.Standby)
                 LP_ID = job.get("LP", None)
                 Wafer_ID = job.get("Wafer", 0)
                 Module_ID = job.get("position", None)
@@ -299,9 +388,11 @@ class EtcherSystem:
                 ARM_ID = job.get("ARM", None)
                 
                 if task == Task.RecipeStart:
-                    self.LP[LP_ID].load(date_time)
+                    self.LP[LP_ID].start(date_time, recipe)
                 elif task == Task.RecipeEnd:
-                    self.LP[LP_ID].flush(date_time)
+                    self.LP[LP_ID].end(date_time)
+                elif task == Task.Mapping:
+                    self.LP[LP_ID].load(date_time, slot_list)
                 elif task == Task.PickStart:
                     getattr(self, TM_ID).pick_start(ARM_ID, date_time, getattr(self, Module_Name)[Module_ID], Wafer_ID)
                 elif task == Task.PickSuccess:
@@ -315,19 +406,24 @@ class EtcherSystem:
                     if not result :
                         print(f"{date_time} [Place] Robot:{TM_ID}-{ARM_ID}, Module:{Module_Name}-{Module_ID}, Wafer:{Wafer_ID} -> {"success"if result else "Fail"}")
                 elif task == Task.AlignStart:
-                    pass
+                    getattr(self, Module_Name)[Module_ID].process_start(date_time)
                 elif task == Task.AlignSuccess:
-                    pass
+                    getattr(self, Module_Name)[Module_ID].process_end(date_time)
                 elif task == Task.ProcessStart:
                     result = getattr(self, Module_Name)[Module_ID].process_start(date_time, process)
                 elif task == Task.ProcessEnd:
                     result = getattr(self, Module_Name)[Module_ID].process_end(date_time)
                     
+                    
     def get_state_at_time(self, date_time:datetime):
+        recipe_state = {f"{LP_id}": lp.get_state_at_time(date_time) for LP_id, lp in self.LP.items()}
         wafer_state = {f"{LP_id}-{Wafer_id}":wafer.get_state_at_time(date_time) for LP_id, lp in self.LP.items() for Wafer_id, wafer in lp.slots.items() }
         pm_state = {PM_id:pm.get_state_at_time(date_time) for PM_id, pm in self.PM.items()}
+        al_state = {AL_id:al.get_state_at_time(date_time) for AL_id, al in self.AL.items()}
+        atm_state = {f"ATM-{arm_id}":self.ATM.arm[arm_id].get_state_at_time(date_time) for arm_id in self.ATM.arm_list}
+        vtm_state = {f"VTM-{arm_id}":self.VTM.arm[arm_id].get_state_at_time(date_time) for arm_id in self.VTM.arm_list}
         
-        return wafer_state, pm_state
+        return recipe_state, wafer_state, pm_state, al_state, atm_state, vtm_state
         
         
     def get_history(self):
@@ -337,13 +433,15 @@ class EtcherSystem:
             return []
         for frame in range((date_times[-1] - date_times[0]).seconds):
             date_time = date_times[0] + timedelta(seconds=frame)
-            wafer_state, pm_state = self.get_state_at_time(date_time)
-            wafer_histories = wafer_state
-            pm_histories = pm_state
+            recipe_state, wafer_state, pm_state, al_state, atm_state, vtm_state = self.get_state_at_time(date_time)
             
             
             history.append({"date_time": date_time,
-                            "wafer": wafer_histories,
-                            "pm": pm_histories
+                            "recipe":recipe_state,
+                            "wafer": wafer_state,
+                            "pm": pm_state,
+                            "al": al_state,
+                            "atm": atm_state,
+                            "vtm": vtm_state,
                             })
         return history

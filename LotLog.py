@@ -10,6 +10,7 @@ class LotLog(OrderedDict):
     LOG_PATTERNS = {
         "Log Start": re.compile(r"Run Recipe (\w+) Read Start.*"),
         "Log End": re.compile(r"Scheduler System Complete.*"),
+        "Mapping": re.compile(r"Wait for Scheduling\(1\)\.\.\.\.\tSCHWAIT 1:1:([2B]{25}).*"),
         "ATM Pick Place": re.compile(r"FM Handling (Pick|Place) (Start|Success) (to|from) (\w+\(([AB]).*?\)).*"),
         "VTM Pick Place": re.compile(r"TM1 Handling (Pick|Place) (Start|Success) (to|from) (\w+)\(.*?\)\[F([AB])?\].*"),
         "Align": re.compile(r"FM Handling (Running|Success) at (AL).*"),
@@ -76,6 +77,10 @@ class LotLog(OrderedDict):
                     
                 elif pattern_name == "Log End":
                     data = {"LP":LP_id, "task":Task.RecipeEnd}
+                    
+                elif pattern_name == "Mapping":
+                    mapped_lot = matched.group(1)
+                    data = {"LP":LP_id, "task":Task.Mapping, "slot_list":[i + 1 for i, v in enumerate(mapped_lot) if v == "2"]}
                     
                 elif pattern_name == "ATM Pick Place":
                     action, status, position, arm_id = matched.group(1, 2, 4, 5)
