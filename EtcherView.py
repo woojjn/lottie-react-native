@@ -2,7 +2,7 @@
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QGraphicsView, QGraphicsScene, QGraphicsRectItem, QGraphicsEllipseItem, QGraphicsTextItem
 from PyQt5.QtGui import QBrush, QColor, QFont
-from utils import WaferStatus, PMProcess, RobotAction
+from utils import WaferStatus, PMProcess, RobotAction, PROCESS_COLORS
 
 class EtcherView(QGraphicsView):
     def __init__(self, parent=None):
@@ -16,6 +16,12 @@ class EtcherView(QGraphicsView):
         self.pm_processing_time_text = dict()
         self.draw_modules()
         self.init_items()
+        
+    def resizeEvent(self, event):
+        self.resetTransform()  # 기존 스케일 초기화
+        self.fitInView(self.scene.sceneRect(), Qt.KeepAspectRatio)
+        self.scale(2, 2)
+        super().resizeEvent(event)
 
     def draw_modules(self):
         font = QFont("Arial", 12, QFont.Bold)
@@ -196,7 +202,7 @@ class EtcherView(QGraphicsView):
             x, y = self.module_position[al_id]
             self.al_processing_time_text[al_id].setPos(x , y - 30)
             self.al_processing_time_text[al_id].setFont(font)
-            self.al_processing_time_text[al_id].setDefaultTextColor(QColor("#00ff00"))
+            self.al_processing_time_text[al_id].setDefaultTextColor(QColor("#000000"))
             self.scene.addItem(self.al_processing_time_text[al_id])
         
         # ATM 프로세싱
@@ -308,35 +314,34 @@ class EtcherView(QGraphicsView):
     def update_pm_status(self, pm_log):
         for pm_id, pm in pm_log.items():
             pm_status, processing_time, end_time = pm
+            if pm_status == PMProcess.PreEnd or pm_status == PMProcess.MainEnd or pm_status == PMProcess.PostEnd:
+                end_time = "-"
             self.pm_processing_time_text[pm_id].setPlainText(f"{processing_time}/{end_time}")
+            color = PROCESS_COLORS.get(pm_status, "#ffffff")
+            
             if pm_status == PMProcess.Pre:
                 self.pm_process_text[pm_id].setPlainText("Pre...")
-                self.pm_ch_status[pm_id].setBrush(QColor("#00BFFF"))
             elif pm_status == PMProcess.PreEnd:
                 self.pm_process_text[pm_id].setPlainText("Idle")
-                self.pm_ch_status[pm_id].setBrush(QColor("#00ff00"))
             elif pm_status == PMProcess.Main:
                 self.pm_process_text[pm_id].setPlainText("")
-                self.pm_ch_status[pm_id].setBrush(QColor("#C300FF"))
             elif pm_status == PMProcess.MainEnd:
                 self.pm_process_text[pm_id].setPlainText("")
-                self.pm_ch_status[pm_id].setBrush(QColor("#FF0000"))
             elif pm_status == PMProcess.Post:
                 self.pm_process_text[pm_id].setPlainText("Post...")
-                self.pm_ch_status[pm_id].setBrush(QColor("#FFA500"))
             elif pm_status == PMProcess.PostEnd:
                 self.pm_process_text[pm_id].setPlainText("Standby")
-                self.pm_ch_status[pm_id].setBrush(QColor("#ffffff"))
             else:
                 self.pm_process_text[pm_id].setPlainText("Standby")
-                self.pm_ch_status[pm_id].setBrush(QColor("#ffffff"))
             
+            self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#000000"))
+            self.pm_ch_status[pm_id].setBrush(QColor(color))
             # if end_time == 0:
                 # self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#00ff00"))
-            if processing_time < end_time:
-                self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#000000"))
-            else:
-                self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#ff0000"))
+            # if processing_time < end_time:
+            #     self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#000000"))
+            # else:
+            #     self.pm_processing_time_text[pm_id].setDefaultTextColor(QColor("#ff0000"))
                 
                 
                 
@@ -346,7 +351,7 @@ class EtcherView(QGraphicsView):
             self.al_processing_time_text[al_id].setPlainText(f"{processing_time}/{end_time}")
             
             if end_time == 0:
-                self.al_processing_time_text[al_id].setDefaultTextColor(QColor("#00ff00"))
+                self.al_processing_time_text[al_id].setDefaultTextColor(QColor("#000000"))
             elif processing_time < end_time:
                 self.al_processing_time_text[al_id].setDefaultTextColor(QColor("#000000"))
             else:

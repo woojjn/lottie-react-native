@@ -32,7 +32,8 @@ class EtcherController:
         self.view.update_al_status(data["al"])
         self.view.update_atm_status(data["atm"])
         self.view.update_vtm_status(data["vtm"])
-        self.time_label.setText((self.history[0]["date_time"] + timedelta(seconds=frame)).strftime("%H:%M:%S"))
+        frame_time = (self.history[0]["date_time"] + timedelta(seconds=frame))
+        self.time_label.setText(frame_time.strftime("%H:%M:%S"))
         self.slider.blockSignals(True)
         self.slider.setValue(frame)
         self.slider.blockSignals(False)
@@ -41,3 +42,4 @@ class EtcherController:
             self.timer.stop()
             self.play_button.setChecked(False)
             self.play_button.setText("▶")
+            

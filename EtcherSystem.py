@@ -12,6 +12,9 @@ class Wafer:
         self.status = status
         self.position = self.LP_ID
         
+    def __repr__(self):
+        return f"({self.LP_ID}-{self.WAFER_ID}, {self.status}, {self.position})"
+    
     def set_state(self, date_time:datetime, position, state=None):
         self.position = position
         if state != None:
@@ -29,8 +32,6 @@ class Wafer:
                 return record["position"], record["status"]
         return None
     
-    def __repr__(self):
-        return f"({self.LP_ID}-{self.WAFER_ID}, {self.status}, {self.position})"
 
 
 class Module:
@@ -62,7 +63,7 @@ class Module:
             slot_name = occupied_slot_list[-1]
             
         if self.slots[slot_name] is not None:
-            wafer = self.slots.pop(slot_name, None)
+            wafer = self.slots[slot_name]
             self.slots[slot_name] = None
             return wafer
         
@@ -80,6 +81,8 @@ class Module:
     
     def get_occupied_slot_list(self):
         return [slot_name for slot_name, slot in self.slots.items() if slot is not None]
+
+
 
 class AL(Module):
     def __init__(self, AL_id):
@@ -137,15 +140,21 @@ class AL(Module):
                 
         return "Idle", 0, 0
     
+    
+    
 class PM(Module):
     def __init__(self, PM_id):
         super().__init__(PM_id)
         self.history = []
         
     def process_start(self, date_time:datetime, process:PMProcess):
+        if self.history and "end_time" not in self.history[-1]:
+            self.history[-1]["end_time"] = date_time
+            
+            
         self.history.append({
+                "process":process,
                 "start_time":date_time,
-                "process":process
             }
         )
         
@@ -155,14 +164,21 @@ class PM(Module):
             wafer = self.slots[occupied_slot_list[-1]]
         if wafer != None:
             wafer.set_state(date_time, self.ID, WaferStatus.Processing)
+            self.history[-1]["wafer"] = wafer.WAFER_ID
             
         return True
         
-    def process_end(self, date_time:datetime):
+    def process_end(self, date_time:datetime, process:PMProcess):
         if not self.history or "start_time" not in self.history[-1]:
             print(f"PM({self.ID}) has not started processing yet.")
             return False
         self.history[-1]["end_time"] = date_time
+        
+        self.history.append({
+                "process":PMProcess(process.value+1),
+                "start_time":date_time,
+            }
+        )
         
         wafer = None
         occupied_slot_list = self.get_occupied_slot_list()
@@ -170,6 +186,7 @@ class PM(Module):
             wafer = self.slots[occupied_slot_list[-1]]
         if wafer != None:
             wafer.set_state(date_time, self.ID, WaferStatus.Processed)
+            self.history[-1]["wafer"] = wafer.WAFER_ID
         
         return True
     
@@ -178,25 +195,29 @@ class PM(Module):
         if not self.history or "start_time" not in self.history[-1]:
             print(f"PM({self.ID}) has not started processing yet.")
             return False
-        self.history[-1]["pickup_time"] = date_time
+        self.history[-1]["end_time"] = date_time
         
         return wafer
     
     def get_state_at_time(self, date_time:datetime):
         for record in reversed(self.history):
+            if "end_time" not in record: continue
             if record["start_time"] <= date_time:
-                pickup_time = record.get("pickup_time", False)
-                if date_time < record["end_time"]:
+                if date_time < record.get("pickup_time", record["end_time"]):
                     return record["process"], (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                elif pickup_time and date_time < pickup_time:
-                    return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                else:
-                    if record["process"] == PMProcess.Pre:
-                        return PMProcess.PreEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                    elif record["process"] == PMProcess.Main:
-                        return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
-                    elif record["process"] == PMProcess.Post:
-                        return PMProcess.PostEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                
+                # pickup_time = record.get("pickup_time", False)
+                # if date_time < record["end_time"]:
+                #     return record["process"], (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                # elif pickup_time and date_time < pickup_time:
+                #     return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                # else:
+                #     if record["process"] == PMProcess.Pre:
+                #         return PMProcess.PreEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                #     elif record["process"] == PMProcess.Main:
+                #         return PMProcess.MainEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                #     elif record["process"] == PMProcess.Post:
+                #         return PMProcess.PostEnd, (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
             
         return PMProcess.Standby, 0, 0
 
@@ -412,7 +433,7 @@ class EtcherSystem:
                 elif task == Task.ProcessStart:
                     result = getattr(self, Module_Name)[Module_ID].process_start(date_time, process)
                 elif task == Task.ProcessEnd:
-                    result = getattr(self, Module_Name)[Module_ID].process_end(date_time)
+                    result = getattr(self, Module_Name)[Module_ID].process_end(date_time, process)
                     
                     
     def get_state_at_time(self, date_time:datetime):

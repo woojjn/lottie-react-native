@@ -58,6 +58,8 @@ class LotLog(OrderedDict):
         with open(lot_log_path, "r") as f:
             lines = f.readlines()
             
+        f = open(lot_log_path.replace("lotdata.log", "matching_log.log"), "w")
+            
         print(f"{lot_log_path}({len(lines)})")
 
         for line in lines:
@@ -67,6 +69,8 @@ class LotLog(OrderedDict):
                 matched = re.match(pattern, message)
                 
                 if not matched: continue
+                
+                f.write(line)
                 
                 if date_time not in self:
                     self[date_time] = []
@@ -134,6 +138,7 @@ class LotLog(OrderedDict):
                         pm_process = PMProcess.Post
                     elif process == "Process":
                         pm_process = PMProcess.Main
+                        
                     if status == "Start":
                         task = Task.ProcessStart
                     elif status == "End":
@@ -141,10 +146,15 @@ class LotLog(OrderedDict):
                         
                     data = {"LP":LP_id, "task":task, "process":pm_process, "position":PM_id}
                     
+                    if process == "Process":
+                        data["Wafer"] = wafer_id
+                    
                 if data not in self[date_time]:
                     self[date_time].append(data)
         
         time_sorted = OrderedDict(sorted(self.items(), key=lambda x:x[0]))
         self.clear()
         self.update(time_sorted)
+        
+        f.close()
         

@@ -34,3 +34,11 @@ class RobotAction(Enum):
     Place=auto()
     Move=auto()
     
+PROCESS_COLORS = {
+    PMProcess.Pre: "#00BFFF",
+    PMProcess.PreEnd: "#00ff00",
+    PMProcess.Main: "#7B2FF2",
+    PMProcess.MainEnd: "#BBBBBB",
+    PMProcess.Post: "#ffa500",
+    PMProcess.PostEnd: "#008000",
+}
