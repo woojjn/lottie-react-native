@@ -24,8 +24,8 @@ class EtcherMainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
 
         # View
-        self.view = EtcherView()
-        self.view.setSceneRect(0, 0, 600, 800)
+        self.replay_view = EtcherView()
+        self.replay_view.setSceneRect(0, 0, 600, 800)
         
         self.plot_layout = QVBoxLayout()
 
@@ -94,7 +94,7 @@ class EtcherMainWindow(QMainWindow):
         # Layouts
         layout = QVBoxLayout()
         main_layout = QHBoxLayout()
-        main_layout.addWidget(self.view, stretch=4)
+        main_layout.addWidget(self.replay_view, stretch=4)
         main_layout.addLayout(self.plot_layout, stretch=6)
         layout.addLayout(main_layout)
         layout.addWidget(self.folder_list)
@@ -109,7 +109,7 @@ class EtcherMainWindow(QMainWindow):
 
         # Controller
         self.controller = EtcherController(
-            self.view, self.slider, self.time_label, self.speed_input, self.play_button
+            self.replay_view, self.slider, self.time_label, self.speed_input, self.play_button
         )
         self.slider.valueChanged.connect(self.slider_changed)
         
@@ -189,8 +189,12 @@ class EtcherMainWindow(QMainWindow):
         self.controller.load_history(history)
         self.play_button.setEnabled(True)
         
+        
+        wafer_history = {}
+        for LP_id in self.vm_etcher.LP:
+            wafer_history[LP_id] = self.vm_etcher.LP[LP_id].get_history()
 
-        self.wafer_tab.plot_by_wafer(self.vm_etcher.PM)
+        self.wafer_tab.plot_by_wafer(wafer_history)
         self.pm_tab.plot_by_pm(self.vm_etcher.PM)
         
         self.current_time = self.controller.history[0]["date_time"]
@@ -214,6 +218,8 @@ class EtcherMainWindow(QMainWindow):
         
         self.mph_start_time =  self.global_process_start_time
         self.mph_end_time = self.global_process_end_time
+        
+
         
         self.update_mph()
         
@@ -336,7 +342,8 @@ class EtcherMainWindow(QMainWindow):
         else:
             self.play_button.setText("▶")
             self.controller.timer.stop()
-
+            
+            
     def update_speed(self):
         try:
             speed = min(100, float(self.speed_input.text() or "1"))

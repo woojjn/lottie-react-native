@@ -42,3 +42,31 @@ PROCESS_COLORS = {
     PMProcess.Post: "#ffa500",
     PMProcess.PostEnd: "#008000",
 }
+
+
+POSITION_COLORS = {
+    # Load Ports - 동일한 색상
+    "LP1": "#c0c000",
+    "LP2": "#c0c000",
+    "LP3": "#c0c000",
+
+    # Transfer Modules - 회색 계열로 유사하게
+    "ATM-A": "#a0a0a0",  # 연회색
+    "ATM-B": "#909090",  # ATM-A보다 약간 어두운 회색
+    "VTM-A": "#707070",  # 중간 회색
+    "VTM-B": "#505050",  # 진한 회색
+
+    # Aligner
+    "AL": "#f0bec8",
+
+    # Buffer Modules
+    "BM1": "#1950ff",
+    "BM2": "#829fbd",
+
+    # Process Modules - 뚜렷하게 구분
+    "PM1": "#3B82F6",
+    "PM2": "#10B981",
+    "PM3": "#F59E0B",
+    "PM4": "#EF4444",
+    "PM5": "#8B5CF6",
+}

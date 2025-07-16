@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import matplotlib.dates as mdates
 from matplotlib.dates import DateFormatter
 from matplotlib.backend_bases import MouseEvent
-from utils import PMProcess, PROCESS_COLORS
+from utils import POSITION_COLORS, PMProcess, PROCESS_COLORS, WaferStatus
 
           
 
@@ -187,7 +187,7 @@ class MatplotlibWidget(QWidget):
         self.canvas.draw()
         
         
-    def plot_by_wafer(self, pm):
+    def plot_by_wafer(self, wafer_history_by_LP):
         self.figure.clear()
         ax = self.figure.add_subplot(111)
 
@@ -197,73 +197,86 @@ class MatplotlibWidget(QWidget):
         global_start_time = datetime.max
         global_end_time = datetime.min
 
-        for PM_id, pm_info in pm.items():
-            for record in pm_info.history:
-                wafer_id = record.get("wafer")
-                if wafer_id is None:
-                    continue
-                process = record["process"]
-                start_time = record["start_time"]
-                end_time = record["end_time"]
-
-                global_start_time = min(global_start_time, start_time)
-                global_end_time = max(global_end_time, end_time)
-                wafer_data[wafer_id].append((PM_id, process, start_time, end_time))
+        for LP_id, wafer_history in wafer_history_by_LP.items():
+            for wafer_id, history in wafer_history.items():
+                for record_idx in range(len(history) - 1):
+                    current_record = history[record_idx]
+                    next_record = history[record_idx + 1]
+                    
+                    current_time = current_record["time"]
+                    current_position = current_record["position"]
+                    current_status = current_record["status"]
+                    
+                    next_time = next_record["time"]
+                    next_position = next_record["position"]
+                    next_status = next_record["status"]
+                    
+                    global_start_time = min(global_start_time, current_time)
+                    global_end_time = max(global_end_time, next_time)
+                    
+                    if current_position.startswith("ST") or current_position.startswith("LP"): continue
+                    
+                    if current_status == WaferStatus.Processed and current_position.startswith("PM") and next_position.startswith("VTM"):
+                        wafer_data[wafer_id].append({"label": "Process End", "start_time": current_time, "end_time": next_time})
+                        
+                    elif current_position != next_position or (current_status == WaferStatus.Processing and next_status == WaferStatus.Processed):
+                        wafer_data[wafer_id].append({"label": current_position, "start_time": current_time, "end_time": next_time})
+                    
             
-        pm_colors = {
-            "PM1": "#3B82F6",
-            "PM2": "#10B981",
-            "PM3": "#F59E0B",
-            "PM4": "#EF4444",
-            "PM5": "#8B5CF6",
-        }
-
         yticks = []
         yticklabels = []
-        used_pm = set()
-        used_process = set()
-
+        used_label = set()
+        label_bars = defaultdict(list)
+        
         for i, (wafer_id, data) in enumerate(wafer_data.items()):
             for datum in data:
-                pm_id, process, start, end = datum
-                color = pm_colors.get(pm_id, '#999999')
+                label = datum["label"]
+                start = datum["start_time"]
+                end = datum["end_time"]
                 
-                label = pm_id if pm_id not in used_pm else None
-                if process == PMProcess.Main:
-                    bar = ax.barh(
-                        i,
-                        end - start,
-                        left=start,
-                        color=color,
-                        edgecolor='black',
-                        lw=0.1,
-                        label=label
-                    )
-                    self.bars.append(bar[0])  # <- barh는 Container, bar[0]이 실제 Rectangle
-                    used_pm.add(pm_id)
+                color = POSITION_COLORS.get(label)
+                hatch_style = None
+                if not color:
+                    color = "#BBBBBB"
+                    hatch_style = "///"
+                    
+                label_value = label if label not in used_label else None
+                bar = ax.barh(
+                    i,
+                    end - start,
+                    left=start,
+                    color=color,
+                    edgecolor='black',
+                    lw=0.1,
+                    hatch=hatch_style,
+                    label=label_value
+                )
+                self.bars.append(bar[0])  # <- barh는 Container, bar[0]이 실제 Rectangle
+                label_bars[label].append(bar[0])
+                used_label.add(label)
                 
-                elif process == PMProcess.MainEnd:
-                    label = "Process End" if "Process End" not in used_process else None
-                    bar = ax.barh(
-                        i,
-                        end - start,
-                        left=start,
-                        color="#BBBBBB",  # 연한 회색 등으로 구분
-                        edgecolor='black',
-                        lw=0.1,
-                        hatch='///',      # 선택적으로 무늬 추가
-                        label=label
-                    )
-                    self.bars.append(bar[0])
-                    used_process.add("Process End")
-
             yticks.append(i)
             yticklabels.append(wafer_id)
+            
+            
+            
+        for label, bars in sorted(list(label_bars.items())):
+            cb = QCheckBox(label)
+            cb.setChecked(True)
+            
+            def toggle_visibility(state, bars=bars):
+                for b in bars:
+                    b.set_visible(state == Qt.Checked)
+                self.canvas.draw()
+            
+            cb.stateChanged.connect(toggle_visibility)
+            self.checkbox_layout.addWidget(cb)
+            self.checkboxes[label] = cb
 
         ax.set_yticks(yticks)
         ax.set_yticklabels(yticklabels)
         ax.set_xlabel("Time")
-        ax.set_title("Wafer Process Timeline")
+        ax.set_title("Wafer Position Timeline")
         
         ax.set_xlim([global_start_time - timedelta(seconds=(global_end_time-global_start_time).total_seconds() // 20), global_end_time + timedelta(seconds=(global_end_time-global_start_time).total_seconds() // 20)])
 
@@ -272,13 +285,25 @@ class MatplotlibWidget(QWidget):
         self.figure.autofmt_xdate()
         
 
-        sorted_values = sorted(list(used_pm) + list(used_process))
+        sorted_values = sorted(list(used_label))
         handles, labels = ax.get_legend_handles_labels()
         sorted_handles_labels = sorted(zip(handles, labels), key=lambda x: sorted_values.index(x[1]))
         sorted_handles, sorted_labels = zip(*sorted_handles_labels)
         ax.legend(sorted_handles, sorted_labels, loc='upper right')
         
-        # ax.legend()
+        
+        cb = QCheckBox("legend")
+        cb.setChecked(True)
+        
+        def toggle_legend(state):
+            visible = state == Qt.Checked
+            ax.get_legend().set_visible(visible)
+            self.canvas.draw()
+        
+        cb.stateChanged.connect(toggle_legend)
+        self.checkbox_layout.addWidget(cb)
+        self.checkboxes["legend"] = cb
+        
         
         self.ax_xlim = ax.get_xlim()
         self.canvas.setWheelMinMax(self.ax_xlim)
@@ -286,7 +311,7 @@ class MatplotlibWidget(QWidget):
         self.canvas.draw()
 
 
-    def plot_by_pm(self, pm):
+    def plot_by_pm(self, PM_history):
         self.figure.clear()
         ax = self.figure.add_subplot(111)
 
@@ -296,8 +321,8 @@ class MatplotlibWidget(QWidget):
         global_start_time = datetime.max
         global_end_time = datetime.min
 
-        for PM_id, pm_info in pm.items():
-            for record in pm_info.history:
+        for PM_id, PM_info in PM_history.items():
+            for record in PM_info.history:
                 if "end_time" not in record: continue
                 process = record["process"]
                 start_time = record["start_time"]
@@ -317,7 +342,7 @@ class MatplotlibWidget(QWidget):
         self.checkboxes.clear()
 
 
-        process_bars = defaultdict(list)  # 공정별 bar 리스트
+        process_bars = defaultdict(list)
 
         for i, (PM_id, data) in enumerate(pm_data.items()):
             for datum in data:
@@ -366,6 +391,20 @@ class MatplotlibWidget(QWidget):
         ax.xaxis.set_major_formatter(DateFormatter('%H:%M:%S'))
         self.figure.autofmt_xdate()
         ax.legend(loc='upper right')
+        
+        cb = QCheckBox("legend")
+        cb.setChecked(True)
+        
+        def toggle_legend(state):
+            visible = state == Qt.Checked
+            ax.get_legend().set_visible(visible)
+            self.canvas.draw()
+        
+        cb.stateChanged.connect(toggle_legend)
+        self.checkbox_layout.addWidget(cb)
+        self.checkboxes["legend"] = cb
+        
+        
         
         self.ax_xlim = ax.get_xlim()
         self.canvas.setWheelMinMax(self.ax_xlim)

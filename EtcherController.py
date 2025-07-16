@@ -43,3 +43,4 @@ class EtcherController:
             self.play_button.setChecked(False)
             self.play_button.setText("▶")
             
+                    

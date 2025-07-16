@@ -96,8 +96,8 @@ class AL(Module):
         occupied_slot_list = self.get_occupied_slot_list()
         if occupied_slot_list:
             wafer = self.slots[occupied_slot_list[-1]]
-        if wafer != None:
-            wafer.set_state(date_time, self.ID)
+        # if wafer != None:
+            # wafer.set_state(date_time, self.ID)
             
         return True
         
@@ -111,8 +111,8 @@ class AL(Module):
         occupied_slot_list = self.get_occupied_slot_list()
         if occupied_slot_list:
             wafer = self.slots[occupied_slot_list[-1]]
-        if wafer != None:
-            wafer.set_state(date_time, self.ID)
+        # if wafer != None:
+            # wafer.set_state(date_time, self.ID)
         
         return True
     
@@ -367,8 +367,8 @@ class LP(Module):
                     return ""
         return ""
         
-    # def get_history(self):
-    #     return {wafer_id:wafer.history for wafer_id, wafer in self.slots.items() if isinstance(wafer, Wafer)}
+    def get_history(self):
+        return {wafer_id:wafer.history for wafer_id, wafer in self.slots.items() if isinstance(wafer, Wafer)}
 
     
 
