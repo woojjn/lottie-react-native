@@ -129,11 +129,12 @@ class AL(Module):
         for record in reversed(self.history):
             if record["start_time"] <= date_time:
                 pickup_time = record.get("pickup_time", False)
-                if date_time <= record["end_time"]:
-                    return "Aligning", (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                end_time = record.get("end_time", pickup_time)
+                if date_time <= end_time:
+                    return "Aligning", (date_time - record["start_time"]).seconds, (end_time - record["start_time"]).seconds
                 
                 elif pickup_time and date_time < pickup_time:
-                    return "Aligned", (date_time - record["start_time"]).seconds, (record["end_time"] - record["start_time"]).seconds
+                    return "Aligned", (date_time - record["start_time"]).seconds, (end_time - record["start_time"]).seconds
                 
                 else:
                     return "Idle", 0, 0
@@ -361,7 +362,8 @@ class LP(Module):
     def get_state_at_time(self, date_time:datetime):
         for record in reversed(self.history):
             if record["start_time"] <= date_time:
-                if date_time < record["end_time"]:
+                end_time = record.get("end_time", date_time)
+                if date_time < end_time:
                     return record["recipe"]
                 else:
                     return ""

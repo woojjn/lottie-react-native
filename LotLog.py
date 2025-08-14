@@ -9,9 +9,9 @@ class LotLog(OrderedDict):
     # 로그 패턴 정규식 정의
     LOG_PATTERNS = {
         "Log Start": re.compile(r"Run Recipe (\w+) Read Start.*"),
-        "Log End": re.compile(r"Scheduler System Complete.*"),
+        "Log End": re.compile(r"Scheduler System.*"),
         "Mapping": re.compile(r"Wait for Scheduling\(1\)\.\.\.\.\tSCHWAIT 1:1:([2B]{25}).*"),
-        "ATM Pick Place": re.compile(r"FM Handling (Pick|Place) (Start|Success) (to|from) (\w+\(([AB]).*?\)).*"),
+        "ATM Pick Place": re.compile(r"FM Handling (Pick|Place) (Start|Success) (to|from) (\w+\((.+),(.+)?\)).*"),
         "VTM Pick Place": re.compile(r"TM1 Handling (Pick|Place) (Start|Success) (to|from) (\w+)\(.*?\)\[F([AB])?\].*"),
         "Align": re.compile(r"FM Handling (Running|Success) at (AL).*"),
         # "GotoBM": re.compile(r"(\w+) Handling (\w+) Goto (\w+?\(.*?\)).*"),
@@ -87,8 +87,9 @@ class LotLog(OrderedDict):
                     data = {"LP":LP_id, "task":Task.Mapping, "slot_list":[i + 1 for i, v in enumerate(mapped_lot) if v == "2"]}
                     
                 elif pattern_name == "ATM Pick Place":
-                    action, status, position, arm_id = matched.group(1, 2, 4, 5)
+                    action, status, position, arm_id, another_info = matched.group(1, 2, 4, 5, 6)
                     TM_id = "ATM"
+                    arm_id = arm_id.split(":")[0]
                     
                     position = self._convert_position(position)
                     
@@ -98,6 +99,12 @@ class LotLog(OrderedDict):
                     elif action == "Place":
                         if status == "Start": task = Task.PlaceStart
                         elif status == "Success": task = Task.PlaceSuccess
+                        if arm_id.isdigit() and another_info.isdigit():
+                            wafer1_id = int(arm_id)
+                            wafer2_id = int(another_info)
+                            self[date_time].append({"LP":LP_id, "Wafer": wafer1_id, "task":task, "position":position, "TM":f"{TM_id}", "ARM":f"A"})
+                            self[date_time].append({"LP":LP_id, "Wafer": wafer2_id, "task":task, "position":position, "TM":f"{TM_id}", "ARM":f"B"})
+                            continue
                     else:
                         continue
                     data = {"LP":LP_id, "Wafer": wafer_id, "task":task, "position":position, "TM":f"{TM_id}", "ARM":f"{arm_id}"}
