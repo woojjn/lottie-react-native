@@ -10,9 +10,9 @@ class LotLog(OrderedDict):
     LOG_PATTERNS = {
         "Log Start": re.compile(r"Run Recipe (\w+) Read Start.*"),
         "Log End": re.compile(r"Scheduler System.*"),
-        "Mapping": re.compile(r"Wait for Scheduling\(1\)\.\.\.\.\tSCHWAIT 1:1:([2B]{25}).*"),
+        "Mapping": re.compile(r"Wait for Scheduling.*SCHWAIT.*([2BC]{25}).*"),
         "ATM Pick Place": re.compile(r"FM Handling (Pick|Place) (Start|Success) (to|from) (\w+\((.+),(.+)?\)).*"),
-        "VTM Pick Place": re.compile(r"TM1 Handling (Pick|Place) (Start|Success) (to|from) (\w+)\(.*?\)\[F([AB])?\].*"),
+        "VTM Pick Place": re.compile(r"TM1 Handling (Pick|Place) (Start|Success) (to|from) (\w+)\(.*?\)\[F([AB]).*?\].*"),
         "Align": re.compile(r"FM Handling (Running|Success) at (AL).*"),
         # "GotoBM": re.compile(r"(\w+) Handling (\w+) Goto (\w+?\(.*?\)).*"),
         "Process": re.compile(r"PM (Pre Process|Post Process|Process) (Start|End) at (PM\d+).*"),

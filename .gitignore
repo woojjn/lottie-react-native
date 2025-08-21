@@ -2,3 +2,13 @@ legacy
 __pycache__
 test.ipynb
 test.py
+2507_BM2_Vent
+EtcherMain.spec
+wafer_positions_by_BM2_Open.xlsx
+*.toc
+*.zip
+*.pkg
+*.pyz
+*.txt
+*.html
+*.pyc
