@@ -117,10 +117,12 @@ class EtcherMainWindow(QMainWindow):
 
 
     def add_folder(self):
-        options = QFileDialog.Options()
-        options |= QFileDialog.DontUseNativeDialog  # <- 중요
-
-        folder = QFileDialog.getExistingDirectory(self, "폴더 선택", "", options=options)
+        folder = QFileDialog.getExistingDirectory(
+            self, 
+            "폴더 선택", 
+            "",
+            QFileDialog.ShowDirsOnly | QFileDialog.DontResolveSymlinks
+        )
 
         if not folder:
             return
@@ -130,7 +132,7 @@ class EtcherMainWindow(QMainWindow):
             msg.setWindowTitle("알림")
             msg.setText("폴더 내에 lotdata.log가 존재하지 않습니다.")
             msg.setStandardButtons(QMessageBox.Ok)
-            msg.open()
+            msg.exec()
             self.update_buttons()
             return
 
