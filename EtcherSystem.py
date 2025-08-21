@@ -380,7 +380,7 @@ class EtcherSystem:
         # self.wafer_list = {f"{wafer_id + 1}":Wafer(LP_id, wafer_id + 1) for wafer_id in range(n_WAFER) for LP_id in range(n_LP)}
         self.PM = {f"PM{PM_id+1}":PM(f"PM{PM_id+1}") for PM_id in range(n_PM)}
         self.LP = {f"LP{LP_id+1}":LP(f"LP{LP_id+1}") for LP_id in range(n_LP)}
-        self.BM = {f"BM{BM_id+1}":Module(f"BM{BM_id+1}") for BM_id in range(n_BM)}
+        self.BM = {f"BM{BM_id+1}":Module(f"BM{BM_id+1}", [1, 2]) for BM_id in range(n_BM)}
         self.ST = {f"ST{ST_id+1}":Module(f"ST{ST_id+1}", [i + 1 for i in range(25)]) for ST_id in range(n_ST)}
         self.AL = {"AL":AL("AL")}
         self.VTM = TM("VTM", ["A", "B"])
