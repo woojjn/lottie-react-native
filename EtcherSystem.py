@@ -454,7 +454,7 @@ class EtcherSystem:
         date_times = list(self.lot_log.keys())
         if not date_times:
             return []
-        for frame in range((date_times[-1] - date_times[0]).seconds):
+        for frame in range(int((date_times[-1] - date_times[0]).total_seconds())):
             date_time = date_times[0] + timedelta(seconds=frame)
             recipe_state, wafer_state, pm_state, al_state, atm_state, vtm_state = self.get_state_at_time(date_time)
             
